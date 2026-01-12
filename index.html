@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Liquid Ripple Simulation</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      overflow: hidden;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+
+    #content {
+      position: absolute;
+      width: 100vw;
+      height: 100vh;
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 30px;
+    }
+
+    .shape {
+      position: absolute;
+    }
+
+    .circle {
+      width: 120px;
+      height: 120px;
+      border-radius: 50%;
+      background: linear-gradient(45deg, #e94560, #ff6b6b);
+      box-shadow: 0 10px 40px rgba(233, 69, 96, 0.4);
+    }
+
+    .square {
+      width: 100px;
+      height: 100px;
+      background: linear-gradient(45deg, #00d9ff, #00ff88);
+      transform: rotate(15deg);
+      box-shadow: 0 10px 40px rgba(0, 217, 255, 0.4);
+    }
+
+    .triangle {
+      width: 0;
+      height: 0;
+      border-left: 60px solid transparent;
+      border-right: 60px solid transparent;
+      border-bottom: 100px solid #ffd93d;
+      filter: drop-shadow(0 10px 20px rgba(255, 217, 61, 0.4));
+    }
+
+    .text-content {
+      text-align: center;
+      color: white;
+      z-index: 1;
+    }
+
+    .text-content h1 {
+      font-size: 3rem;
+      margin-bottom: 1rem;
+      background: linear-gradient(90deg, #fff, #00d9ff, #ff6b6b);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .text-content p {
+      font-size: 1.2rem;
+      opacity: 0.8;
+      max-width: 500px;
+    }
+
+    .grid {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(6, 1fr);
+      gap: 20px;
+      padding: 40px;
+      pointer-events: none;
+    }
+
+    .grid-item {
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    #rippleCanvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 100;
+    }
+
+    #interactionLayer {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 101;
+      cursor: crosshair;
+    }
+
+    .instructions {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      color: rgba(255, 255, 255, 0.6);
+      font-size: 0.9rem;
+      z-index: 102;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <!-- Background Content to be Distorted -->
+  <div id="content">
+    <div class="grid">
+      <div class="grid-item"></div><div class="grid-item"></div><div class="grid-item"></div><div class="grid-item"></div>
+      <div class="grid-item"></div><div class="grid-item"></div><div class="grid-item"></div><div class="grid-item"></div>
+      <div class="grid-item"></div><div class="grid-item"></div><div class="grid-item"></div><div class="grid-item"></div>
+      <div class="grid-item"></div><div class="grid-item"></div><div class="grid-item"></div><div class="grid-item"></div>
+      <div class="grid-item"></div><div class="grid-item"></div><div class="grid-item"></div><div class="grid-item"></div>
+      <div class="grid-item"></div><div class="grid-item"></div><div class="grid-item"></div><div class="grid-item"></div>
+      <div class="grid-item"></div><div class="grid-item"></div><div class="grid-item"></div><div class="grid-item"></div>
+      <div class="grid-item"></div><div class="grid-item"></div><div class="grid-item"></div><div class="grid-item"></div>
+      <div class="grid-item"></div><div class="grid-item"></div><div class="grid-item"></div><div class="grid-item"></div>
+      <div class="grid-item"></div><div class="grid-item"></div><div class="grid-item"></div><div class="grid-item"></div>
+      <div class="grid-item"></div><div class="grid-item"></div><div class="grid-item"></div><div class="grid-item"></div>
+      <div class="grid-item"></div><div class="grid-item"></div><div class="grid-item"></div><div class="grid-item"></div>
+    </div>
+    
+    <div class="shape circle" style="top: 15%; left: 20%;"></div>
+    <div class="shape square" style="top: 25%; right: 15%;"></div>
+    <div class="shape triangle" style="bottom: 20%; left: 25%;"></div>
+    <div class="shape circle" style="bottom: 30%; right: 20%; width: 80px; height: 80px;"></div>
+    
+    <div class="text-content">
+      <h1>Liquid Ripple</h1>
+      <p>画面をタッチまたはクリックすると、水面に波紋が広がるように、下のオブジェクトが歪んで見えます</p>
+    </div>
+  </div>
+
+  <!-- WebGL Canvas for Ripple Effect -->
+  <canvas id="rippleCanvas"></canvas>
+  
+  <!-- Interaction Layer -->
+  <div id="interactionLayer"></div>
+  
+  <div class="instructions">画面をクリック/タッチして波紋を生成</div>
+
+  <script>
+    // ============================================
+    // Liquid Ripple Simulation with WebGL
+    // ============================================
+
+    class LiquidRipple {
+      constructor() {
+        this.canvas = document.getElementById('rippleCanvas');
+        this.gl = this.canvas.getContext('webgl') || this.canvas.getContext('experimental-webgl');
+        
+        if (!this.gl) {
+          console.error('WebGL not supported');
+          return;
+        }
+
+        this.ripples = [];
+        this.maxRipples = 20;
+        this.contentTexture = null;
+        this.frameId = null;
+
+        this.init();
+        this.setupEventListeners();
+        this.animate();
+      }
+
+      init() {
+        this.resize();
+        window.addEventListener('resize', () => this.resize());
+
+        // Vertex Shader
+        const vsSource = `
+          attribute vec2 a_position;
+          attribute vec2 a_texCoord;
+          varying vec2 v_texCoord;
+          
+          void main() {
+            gl_Position = vec4(a_position, 0.0, 1.0);
+            v_texCoord = a_texCoord;
+          }
+        `;
+
+        // Fragment Shader - Ripple distortion effect
+        const fsSource = `
+          precision highp float;
+          
+          varying vec2 v_texCoord;
+          uniform sampler2D u_texture;
+          uniform vec2 u_resolution;
+          uniform float u_time;
+          
+          // Ripple data: vec4(x, y, startTime, amplitude)
+          uniform vec4 u_ripples[20];
+          uniform int u_rippleCount;
+          
+          void main() {
+            vec2 uv = v_texCoord;
+            vec2 displacement = vec2(0.0);
+            
+            for (int i = 0; i < 20; i++) {
+              if (i >= u_rippleCount) break;
+              
+              vec4 ripple = u_ripples[i];
+              vec2 center = ripple.xy;
+              float startTime = ripple.z;
+              float amplitude = ripple.w;
+              
+              float elapsed = u_time - startTime;
+              if (elapsed < 0.0 || elapsed > 3.0) continue;
+              
+              // Wave parameters
+              float speed = 0.4;
+              float frequency = 15.0;
+              float decay = 2.5;
+              
+              // Calculate distance from ripple center
+              vec2 diff = uv - center;
+              // Correct for aspect ratio to make perfect circles
+              diff.x *= u_resolution.x / u_resolution.y;
+              float dist = length(diff);
+              
+              // Wave propagation
+              float waveRadius = elapsed * speed;
+              float waveWidth = 0.15;
+              
+              // Ring wave pattern
+              float ringDist = abs(dist - waveRadius);
+              float ringFactor = 1.0 - smoothstep(0.0, waveWidth, ringDist);
+              
+              // Decay over time and distance
+              float timeFade = exp(-elapsed * decay);
+              float distFade = exp(-dist * 2.0);
+              
+              // Calculate wave height
+              float wave = sin(dist * frequency - elapsed * 10.0) * ringFactor * timeFade * amplitude;
+              
+              // Add subtle secondary waves
+              float wave2 = sin(dist * frequency * 2.0 - elapsed * 15.0) * ringFactor * timeFade * amplitude * 0.3;
+              
+              // Calculate displacement based on wave gradient (refraction)
+              vec2 dir = normalize(diff + 0.001);
+              displacement += dir * (wave + wave2) * 0.03;
+            }
+            
+            // Apply displacement
+            vec2 distortedUV = uv + displacement;
+            
+            // Clamp to valid range
+            distortedUV = clamp(distortedUV, 0.0, 1.0);
+            
+            // Sample texture
+            vec4 color = texture2D(u_texture, distortedUV);
+            
+            // Add subtle caustic-like highlight on wave peaks
+            float highlight = length(displacement) * 5.0;
+            color.rgb += vec3(highlight * 0.3, highlight * 0.4, highlight * 0.5);
+            
+            gl_FragColor = color;
+          }
+        `;
+
+        // Create shader program
+        this.program = this.createProgram(vsSource, fsSource);
+        this.gl.useProgram(this.program);
+
+        // Get attribute and uniform locations
+        this.positionLocation = this.gl.getAttribLocation(this.program, 'a_position');
+        this.texCoordLocation = this.gl.getAttribLocation(this.program, 'a_texCoord');
+        this.textureLocation = this.gl.getUniformLocation(this.program, 'u_texture');
+        this.resolutionLocation = this.gl.getUniformLocation(this.program, 'u_resolution');
+        this.timeLocation = this.gl.getUniformLocation(this.program, 'u_time');
+        this.rippleCountLocation = this.gl.getUniformLocation(this.program, 'u_rippleCount');
+        
+        this.rippleLocations = [];
+        for (let i = 0; i < this.maxRipples; i++) {
+          this.rippleLocations.push(this.gl.getUniformLocation(this.program, `u_ripples[${i}]`));
+        }
+
+        // Create buffers
+        this.createBuffers();
+
+        // Create texture from content
+        this.captureContent();
+      }
+
+      createShader(type, source) {
+        const shader = this.gl.createShader(type);
+        this.gl.shaderSource(shader, source);
+        this.gl.compileShader(shader);
+        
+        if (!this.gl.getShaderParameter(shader, this.gl.COMPILE_STATUS)) {
+          console.error('Shader compile error:', this.gl.getShaderInfoLog(shader));
+          this.gl.deleteShader(shader);
+          return null;
+        }
+        return shader;
+      }
+
+      createProgram(vsSource, fsSource) {
+        const vs = this.createShader(this.gl.VERTEX_SHADER, vsSource);
+        const fs = this.createShader(this.gl.FRAGMENT_SHADER, fsSource);
+        
+        const program = this.gl.createProgram();
+        this.gl.attachShader(program, vs);
+        this.gl.attachShader(program, fs);
+        this.gl.linkProgram(program);
+        
+        if (!this.gl.getProgramParameter(program, this.gl.LINK_STATUS)) {
+          console.error('Program link error:', this.gl.getProgramInfoLog(program));
+          return null;
+        }
+        return program;
+      }
+
+      createBuffers() {
+        // Position buffer (full screen quad)
+        const positions = new Float32Array([
+          -1, -1,
+           1, -1,
+          -1,  1,
+           1,  1,
+        ]);
+        
+        this.positionBuffer = this.gl.createBuffer();
+        this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.positionBuffer);
+        this.gl.bufferData(this.gl.ARRAY_BUFFER, positions, this.gl.STATIC_DRAW);
+
+        // Texture coordinate buffer
+        const texCoords = new Float32Array([
+          0, 1,
+          1, 1,
+          0, 0,
+          1, 0,
+        ]);
+        
+        this.texCoordBuffer = this.gl.createBuffer();
+        this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.texCoordBuffer);
+        this.gl.bufferData(this.gl.ARRAY_BUFFER, texCoords, this.gl.STATIC_DRAW);
+      }
+
+      captureContent() {
+        const content = document.getElementById('content');
+        
+        // Use html2canvas-like approach or create a simple texture
+        // For simplicity, we'll render to a canvas first
+        const offscreen = document.createElement('canvas');
+        offscreen.width = this.canvas.width;
+        offscreen.height = this.canvas.height;
+        const ctx = offscreen.getContext('2d');
+
+        // Draw background gradient
+        const gradient = ctx.createLinearGradient(0, 0, offscreen.width, offscreen.height);
+        gradient.addColorStop(0, '#1a1a2e');
+        gradient.addColorStop(0.5, '#16213e');
+        gradient.addColorStop(1, '#0f3460');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, offscreen.width, offscreen.height);
+
+        // Draw grid
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+        ctx.lineWidth = 1;
+        const cellW = offscreen.width / 8;
+        const cellH = offscreen.height / 6;
+        for (let i = 0; i <= 8; i++) {
+          ctx.beginPath();
+          ctx.moveTo(i * cellW, 0);
+          ctx.lineTo(i * cellW, offscreen.height);
+          ctx.stroke();
+        }
+        for (let i = 0; i <= 6; i++) {
+          ctx.beginPath();
+          ctx.moveTo(0, i * cellH);
+          ctx.lineTo(offscreen.width, i * cellH);
+          ctx.stroke();
+        }
+
+        // Draw shapes
+        // Circle 1
+        let grd = ctx.createLinearGradient(
+          offscreen.width * 0.2 - 60, offscreen.height * 0.15 - 60,
+          offscreen.width * 0.2 + 60, offscreen.height * 0.15 + 60
+        );
+        grd.addColorStop(0, '#e94560');
+        grd.addColorStop(1, '#ff6b6b');
+        ctx.fillStyle = grd;
+        ctx.beginPath();
+        ctx.arc(offscreen.width * 0.2, offscreen.height * 0.15 + 60, 60, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Square
+        ctx.save();
+        ctx.translate(offscreen.width * 0.85, offscreen.height * 0.25 + 50);
+        ctx.rotate(15 * Math.PI / 180);
+        grd = ctx.createLinearGradient(-50, -50, 50, 50);
+        grd.addColorStop(0, '#00d9ff');
+        grd.addColorStop(1, '#00ff88');
+        ctx.fillStyle = grd;
+        ctx.fillRect(-50, -50, 100, 100);
+        ctx.restore();
+
+        // Triangle
+        ctx.fillStyle = '#ffd93d';
+        ctx.beginPath();
+        ctx.moveTo(offscreen.width * 0.25, offscreen.height * 0.8);
+        ctx.lineTo(offscreen.width * 0.25 - 60, offscreen.height * 0.8 + 100);
+        ctx.lineTo(offscreen.width * 0.25 + 60, offscreen.height * 0.8 + 100);
+        ctx.closePath();
+        ctx.fill();
+
+        // Circle 2
+        grd = ctx.createLinearGradient(
+          offscreen.width * 0.8 - 40, offscreen.height * 0.7 - 40,
+          offscreen.width * 0.8 + 40, offscreen.height * 0.7 + 40
+        );
+        grd.addColorStop(0, '#e94560');
+        grd.addColorStop(1, '#ff6b6b');
+        ctx.fillStyle = grd;
+        ctx.beginPath();
+        ctx.arc(offscreen.width * 0.8, offscreen.height * 0.7, 40, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Draw text
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 48px Segoe UI, sans-serif';
+        ctx.fillText('Liquid Ripple', offscreen.width / 2, offscreen.height / 2 - 20);
+        
+        ctx.font = '18px Segoe UI, sans-serif';
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+        ctx.fillText('画面をタッチまたはクリックすると、水面に波紋が広がるように', offscreen.width / 2, offscreen.height / 2 + 30);
+        ctx.fillText('下のオブジェクトが歪んで見えます', offscreen.width / 2, offscreen.height / 2 + 55);
+
+        // Create WebGL texture
+        this.contentTexture = this.gl.createTexture();
+        this.gl.bindTexture(this.gl.TEXTURE_2D, this.contentTexture);
+        this.gl.texImage2D(this.gl.TEXTURE_2D, 0, this.gl.RGBA, this.gl.RGBA, this.gl.UNSIGNED_BYTE, offscreen);
+        
+        // Set texture parameters
+        this.gl.texParameteri(this.gl.TEXTURE_2D, this.gl.TEXTURE_WRAP_S, this.gl.CLAMP_TO_EDGE);
+        this.gl.texParameteri(this.gl.TEXTURE_2D, this.gl.TEXTURE_WRAP_T, this.gl.CLAMP_TO_EDGE);
+        this.gl.texParameteri(this.gl.TEXTURE_2D, this.gl.TEXTURE_MIN_FILTER, this.gl.LINEAR);
+        this.gl.texParameteri(this.gl.TEXTURE_2D, this.gl.TEXTURE_MAG_FILTER, this.gl.LINEAR);
+      }
+
+      resize() {
+        const dpr = window.devicePixelRatio || 1;
+        this.canvas.width = window.innerWidth * dpr;
+        this.canvas.height = window.innerHeight * dpr;
+        this.canvas.style.width = window.innerWidth + 'px';
+        this.canvas.style.height = window.innerHeight + 'px';
+        
+        this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+        
+        // Recapture content on resize
+        if (this.contentTexture) {
+          this.captureContent();
+        }
+      }
+
+      addRipple(x, y) {
+        const now = performance.now() / 1000;
+        
+        // Normalize coordinates to 0-1 range
+        // Match texture coordinate system: top=0, bottom=1
+        const nx = x / window.innerWidth;
+        const ny = y / window.innerHeight;
+        
+        // Add new ripple with random amplitude variation
+        const amplitude = 0.8 + Math.random() * 0.4;
+        
+        this.ripples.push({
+          x: nx,
+          y: ny,
+          startTime: now,
+          amplitude: amplitude
+        });
+
+        // Remove old ripples
+        if (this.ripples.length > this.maxRipples) {
+          this.ripples.shift();
+        }
+      }
+
+      setupEventListeners() {
+        const layer = document.getElementById('interactionLayer');
+        
+        // Mouse events
+        layer.addEventListener('mousedown', (e) => {
+          this.addRipple(e.clientX, e.clientY);
+        });
+
+        layer.addEventListener('mousemove', (e) => {
+          if (e.buttons === 1) {
+            // Throttle ripple creation while dragging
+            if (!this.lastRippleTime || performance.now() - this.lastRippleTime > 50) {
+              this.addRipple(e.clientX, e.clientY);
+              this.lastRippleTime = performance.now();
+            }
+          }
+        });
+
+        // Touch events
+        layer.addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          for (let touch of e.touches) {
+            this.addRipple(touch.clientX, touch.clientY);
+          }
+        }, { passive: false });
+
+        layer.addEventListener('touchmove', (e) => {
+          e.preventDefault();
+          if (!this.lastRippleTime || performance.now() - this.lastRippleTime > 50) {
+            for (let touch of e.touches) {
+              this.addRipple(touch.clientX, touch.clientY);
+            }
+            this.lastRippleTime = performance.now();
+          }
+        }, { passive: false });
+      }
+
+      animate() {
+        const now = performance.now() / 1000;
+        
+        // Clean up old ripples (older than 3 seconds)
+        this.ripples = this.ripples.filter(r => now - r.startTime < 3.0);
+
+        this.render(now);
+        this.frameId = requestAnimationFrame(() => this.animate());
+      }
+
+      render(time) {
+        const gl = this.gl;
+        
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+
+        gl.useProgram(this.program);
+
+        // Bind position buffer
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.positionBuffer);
+        gl.enableVertexAttribArray(this.positionLocation);
+        gl.vertexAttribPointer(this.positionLocation, 2, gl.FLOAT, false, 0, 0);
+
+        // Bind texture coordinate buffer
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.texCoordBuffer);
+        gl.enableVertexAttribArray(this.texCoordLocation);
+        gl.vertexAttribPointer(this.texCoordLocation, 2, gl.FLOAT, false, 0, 0);
+
+        // Bind texture
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, this.contentTexture);
+        gl.uniform1i(this.textureLocation, 0);
+
+        // Set uniforms
+        gl.uniform2f(this.resolutionLocation, this.canvas.width, this.canvas.height);
+        gl.uniform1f(this.timeLocation, time);
+        gl.uniform1i(this.rippleCountLocation, this.ripples.length);
+
+        // Set ripple data
+        for (let i = 0; i < this.maxRipples; i++) {
+          if (i < this.ripples.length) {
+            const r = this.ripples[i];
+            gl.uniform4f(this.rippleLocations[i], r.x, r.y, r.startTime, r.amplitude);
+          } else {
+            gl.uniform4f(this.rippleLocations[i], 0, 0, -10, 0);
+          }
+        }
+
+        // Draw
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
+    }
+
+    // Initialize when DOM is ready
+    document.addEventListener('DOMContentLoaded', () => {
+      new LiquidRipple();
+    });
+  </script>
+</body>
+</html>
